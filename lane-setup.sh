@@ -13,6 +13,8 @@ for i in 1 2 3 4 5; do docker compose pull -q && break; echo "pull retry $i"; sl
 docker pull -q mirror.gcr.io/library/postgres:16-alpine || true
 L=$(wc -l < data/devs/devs.log)
 docker compose up -d
+# the tarball was unpacked as this user; harness runs as root and git refuses repos owned by someone else
+docker compose exec -T harness chown -R 0:0 /data
 for i in $(seq 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://code.acme.test:8080/api/v1/system/health)" = 200 ] && break; sleep 3; done
 for i in $(seq 120); do tail -n +$((L+1)) data/devs/devs.log | grep -q ssh-push && break; sleep 3; done
 tail -n +$((L+1)) data/devs/devs.log
