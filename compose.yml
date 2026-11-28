@@ -1,0 +1,58 @@
+name: codebox
+networks:
+  box: {}
+services:
+  harness:
+    image: mirror.gcr.io/harness/harness:3.3.0
+    hostname: harness
+    environment:
+      GITNESS_URL_BASE: http://code.acme.test
+      GITNESS_URL_REGISTRY: http://code.acme.test
+      GITNESS_URL_GIT: http://code.acme.test
+      GITNESS_URL_INTERNAL: http://harness:3000
+      GITNESS_PRINCIPAL_ADMIN_UID: admin
+      GITNESS_PRINCIPAL_ADMIN_EMAIL: admin@acme.test
+      GITNESS_PRINCIPAL_ADMIN_PASSWORD: Admin-acme-2026
+      GITNESS_USER_SIGNUP_ENABLED: "false"
+      GITNESS_SSH_ENABLE: "true"
+      GITNESS_WEBHOOK_ALLOW_LOOPBACK: "true"
+      GITNESS_WEBHOOK_ALLOW_PRIVATE_NETWORK: "true"
+      GITNESS_ENCRYPTER_SECRET: "q3V8mZr2Lx7Tn4Kc9Pw1Hs6Yd0Bf5Ga2"
+    volumes: ["./data/harness:/data"]
+    networks: [box]
+  edge:
+    image: mirror.gcr.io/library/nginx:1.27-alpine
+    hostname: edge
+    volumes: ["./edge/nginx.conf:/etc/nginx/nginx.conf:ro", "./data/edge-logs:/var/log/nginx"]
+    ports: ["8080:80", "3022:3022"]
+    depends_on: [harness]
+    networks:
+      box:
+        aliases: [code.acme.test]
+  hooks:
+    image: mirror.gcr.io/library/python:3.13-alpine
+    entrypoint: ["python3", "/hooks.py"]
+    volumes: ["./tools/hooks.py:/hooks.py:ro", "./data/hooks:/out"]
+    networks: [box]
+  devs:
+    image: docker.io/gocd/gocd-agent-wolfi:v26.1.0
+    user: root
+    entrypoint: ["bash", "/devs.sh"]
+    env_file: [./tools/devs.env]
+    volumes: ["./tools/devs.sh:/devs.sh:ro", "./keys:/keys:ro", "./data/devs:/out"]
+    depends_on: [edge]
+    networks: [box]
+  ci:
+    image: mirror.gcr.io/library/node:22-alpine
+    entrypoint: ["sh", "/ci.sh"]
+    env_file: [./tools/devs.env]
+    volumes: ["./tools/ci.sh:/ci.sh:ro", "./data/ci:/out"]
+    depends_on: [edge]
+    networks: [box]
+  ci-py:
+    image: mirror.gcr.io/library/python:3.13-alpine
+    entrypoint: ["sh", "/ci-py.sh"]
+    env_file: [./tools/devs.env]
+    volumes: ["./tools/ci-py.sh:/ci-py.sh:ro", "./data/ci:/out"]
+    depends_on: [edge]
+    networks: [box]
